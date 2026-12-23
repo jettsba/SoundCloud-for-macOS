@@ -187,6 +187,77 @@ extension PlayerController: WKUIDelegate {
         return popup
     }
 
+    // A web view has no file picker or JavaScript dialogs of its own on macOS,
+    // without these the page's requests for them are dropped silently.
+    func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.canChooseFiles = true
+        let finish = { (response: NSApplication.ModalResponse) in
+            completionHandler(response == .OK ? panel.urls : nil)
+        }
+        if let window = webView.window {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            panel.begin(completionHandler: finish)
+        }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable () -> Void
+    ) {
+        show(dialog(message), over: webView) { _ in completionHandler() }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable (Bool) -> Void
+    ) {
+        show(dialog(message, cancellable: true), over: webView) { completionHandler($0) }
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable (String?) -> Void
+    ) {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 230, height: 24))
+        field.stringValue = defaultText ?? ""
+        let alert = dialog(prompt, cancellable: true)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        show(alert, over: webView) { completionHandler($0 ? field.stringValue : nil) }
+    }
+
+    private func dialog(_ message: String, cancellable: Bool = false) -> NSAlert {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        if cancellable { alert.addButton(withTitle: "Cancel") }
+        return alert
+    }
+
+    private func show(_ alert: NSAlert, over webView: WKWebView, completion: @escaping (Bool) -> Void) {
+        guard let window = webView.window else {
+            completion(alert.runModal() == .alertFirstButtonReturn)
+            return
+        }
+        alert.beginSheetModal(for: window) { completion($0 == .alertFirstButtonReturn) }
+    }
+
     func webViewDidClose(_ webView: WKWebView) {
         popups.first { $0.contentView === webView }?.close()
     }
