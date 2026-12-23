@@ -66,11 +66,35 @@ final class PlayerController: NSObject {
     }
 
     @objc private func didWake() {
-        webView.evaluateJavaScript("window.desktopPlayer?.wake()")
+        run("wake()")
     }
 
     private func suspend() {
-        webView.evaluateJavaScript("window.desktopPlayer?.suspend()")
+        run("suspend()")
+    }
+
+    /// The sound comes from a process of its own. Left playing it crackles for up to a second
+    /// after the app is gone, so it has to let go of the speakers first. Never waits for the
+    /// page, it may be stuck.
+    @MainActor
+    func fadeOut() async {
+        guard playbackActivity != nil else { return }
+        let steps = 40
+        for step in (0..<steps).reversed() {
+            // Small steps, bigger ones are heard as clicks.
+            let level = pow(Double(step) / Double(steps), 2)
+            run("fade(\(level))")
+            try? await Task.sleep(for: .milliseconds(6))
+        }
+        run("silence()")
+        try? await Task.sleep(for: .milliseconds(100))
+        webView.stopLoading()
+        webView.loadHTMLString("", baseURL: nil)
+        try? await Task.sleep(for: .milliseconds(400))
+    }
+
+    private func run(_ call: String) {
+        webView.evaluateJavaScript("window.desktopPlayer?.\(call)")
     }
 
     private func setPlaying(_ playing: Bool) {

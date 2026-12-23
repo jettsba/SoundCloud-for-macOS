@@ -27,6 +27,9 @@
     media.forEach((element) => element.pause());
   };
 
+  const volumeProperty = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "volume");
+  const fading = new Map();
+
   // The element SoundCloud is playing through, or the last one it used.
   let current = null;
 
@@ -62,6 +65,19 @@
       sleeping = false;
       wokeAt = Date.now();
     },
+    // One step of the fade before the app quits. SoundCloud remembers the volume
+    // it reads from the element, so it keeps seeing the one from before the fade.
+    fade(level) {
+      for (const element of media) {
+        if (!fading.has(element)) {
+          const volume = element.volume;
+          fading.set(element, volume);
+          Object.defineProperty(element, "volume", { configurable: true, get: () => volume, set() {} });
+        }
+        volumeProperty.set.call(element, fading.get(element) * level);
+      }
+    },
+    silence() { media.forEach((element) => element.pause()); },
     command(action, value) {
       if (action === "toggle") {
         (isPlaying() ? handlers.pause : handlers.play)();
