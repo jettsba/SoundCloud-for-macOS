@@ -72,6 +72,6 @@ This is an unofficial app. It is not affiliated with, endorsed by or sponsored b
 
 <div align="center">
 
-Crafted by [casheaterr](https://t.me/casheaterr) · Released under the [MIT License](LICENSE)
+Crafted by [jettsba](https://jettsba.dev) · Released under the [MIT License](LICENSE)
 
 </div>
