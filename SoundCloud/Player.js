@@ -170,6 +170,24 @@
   });
   pageObserver.observe(document, { childList: true, subtree: true });
 
+  // SoundCloud repeats a seek that has not finished within 40 ms, a hair further
+  // each time. WebKit needs about 100 ms, and every repeat makes it start over.
+  // Enough of them at the start of a track and the sound stops after the first
+  // buffered segment while the track plays on. The seek under way gets there by
+  // itself, so repeats are dropped unless it is really stuck.
+  const position = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "currentTime");
+  const seeks = new WeakMap();
+  Object.defineProperty(HTMLMediaElement.prototype, "currentTime", {
+    ...position,
+    set(time) {
+      const last = seeks.get(this);
+      const isRepeat = last && this.seeking && Math.abs(time - last.time) < 0.001;
+      if (isRepeat && performance.now() - last.at < 2000) return;
+      seeks.set(this, { time, at: performance.now() });
+      position.set.call(this, time);
+    },
+  });
+
   const originalPlay = HTMLMediaElement.prototype.play;
   HTMLMediaElement.prototype.play = function (...args) {
     track(this);
